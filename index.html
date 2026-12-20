@@ -45,6 +45,33 @@
   .charts { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr 1fr 1fr; gap: 12px; min-width: 0; }
   .card { border: 1px solid #222733; border-radius: 12px; overflow: hidden; min-height: 220px; min-width: 0; width: 100%; box-sizing: border-box; }
   .tradingview-widget-container, .tradingview-widget-container__widget { height: 100%; width: 100%; }
+  /* Clickable symbol labels */
+  .sym-link { cursor: pointer; }
+  .sym-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+  /* Chart modal (CoinGecko-style) */
+  .modal { position: fixed; inset: 0; z-index: 1000; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.65); }
+  .modal.open { display: flex; }
+  .modal-box { width: min(1000px, 92vw); height: min(640px, 86vh); display: flex; flex-direction: column; background: #1b1d22; border: 1px solid #2c2f36; border-radius: 12px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,.6); font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  .cg-top { display: flex; justify-content: space-between; align-items: flex-start; padding: 18px 22px 8px; }
+  .cg-name { display: flex; align-items: center; gap: 8px; font-size: 15px; color: #fff; font-weight: 600; }
+  .cg-tag { font-size: 11px; font-weight: 600; color: #aab0bc; background: #2a2d34; border-radius: 6px; padding: 2px 7px; }
+  .cg-priceRow { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+  .cg-price { font-size: 32px; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; letter-spacing: -.5px; }
+  .cg-badge { font-size: 14px; font-weight: 600; padding: 4px 9px; border-radius: 6px; font-variant-numeric: tabular-nums; }
+  .cg-badge.up { color: #4bcc00; background: rgba(75,204,0,.14); }
+  .cg-badge.down { color: #ff3a33; background: rgba(255,58,51,.14); }
+  .modal-close { background: #2a2d34; border: 0; color: #aab0bc; font-size: 20px; line-height: 1; width: 32px; height: 32px; border-radius: 8px; cursor: pointer; }
+  .modal-close:hover { background: #363a43; color: #fff; }
+  .cg-tabs { display: inline-flex; gap: 2px; margin: 6px 22px 10px; padding: 3px; background: #2a2d34; border-radius: 8px; align-self: flex-start; }
+  .cg-tabs button { background: transparent; border: 0; color: #aab0bc; font-size: 13px; font-weight: 600; padding: 5px 14px; border-radius: 6px; cursor: pointer; }
+  .cg-tabs button:hover { color: #fff; }
+  .cg-tabs button.on { background: #1b1d22; color: #fff; }
+  .modal-body { flex: 1; min-height: 0; position: relative; margin: 0 8px 8px; }
+  #cgChart { position: absolute; inset: 0; }
+  .cg-tip { position: absolute; top: 8px; left: 12px; z-index: 5; font-size: 12px; color: #aab0bc; pointer-events: none; font-variant-numeric: tabular-nums; }
+  .cg-tip b { color: #fff; font-size: 14px; margin-right: 8px; }
+  .cg-msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #aab0bc; font-size: 14px; z-index: 4; pointer-events: none; }
   @media (max-width: 900px) {
     body { height: auto; }
     .main { flex-direction: column; }
@@ -70,7 +97,7 @@
     <!-- Below: live BLESSUSDT Perp from Binance Futures -->
     <div class="perp">
       <div class="perp-head">
-        <span><span class="perp-dot" id="perpDot"></span><b>BLESSUSDT</b> Perp</span>
+        <span><span class="perp-dot" id="perpDot"></span><b class="sym-link" data-symbol="BLESSUSDT" title="Click to open chart">BLESSUSDT</b> Perp</span>
         <span class="perp-wins" id="perpWins">
           <button data-m="1" class="on">1m</button><button data-m="5">5m</button><button data-m="15">15m</button><button data-m="60">1h</button>
         </span>
@@ -89,7 +116,7 @@
     <!-- Below: live RIVERUSDT Perp from Binance Futures -->
     <div class="perp">
       <div class="perp-head">
-        <span><span class="perp-dot" id="ponsDot"></span><b>RIVERUSDT</b> Perp</span>
+        <span><span class="perp-dot" id="ponsDot"></span><b class="sym-link" data-symbol="RIVERUSDT" title="Click to open chart">RIVERUSDT</b> Perp</span>
         <span class="perp-wins" id="ponsWins">
           <button data-m="1" class="on">1m</button><button data-m="5">5m</button><button data-m="15">15m</button><button data-m="60">1h</button>
         </span>
@@ -274,6 +301,137 @@
   document.addEventListener('visibilitychange', refresh);
   render();
   refresh();
+</script>
+
+<script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+
+<!-- Chart modal (opened by clicking BLESSUSDT / RIVERUSDT) -->
+<div class="modal" id="chartModal" aria-hidden="true">
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="cg-top">
+      <div>
+        <div class="cg-name"><span id="modalTitle"></span><span class="cg-tag">Perp</span><span class="cg-tag">Binance Futures</span></div>
+        <div class="cg-priceRow"><span class="cg-price" id="cgPrice">—</span><span class="cg-badge up" id="cgBadge"></span></div>
+      </div>
+      <button class="modal-close" id="modalClose" aria-label="Close chart">&times;</button>
+    </div>
+    <div class="cg-tabs" id="cgTabs">
+      <button data-r="1h">1h</button><button data-r="4h">4h</button><button data-r="12h">12h</button><button data-r="24h" class="on">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button><button data-r="90d">90d</button>
+    </div>
+    <div class="modal-body" id="modalBody">
+      <div class="cg-tip" id="cgTip"></div>
+      <div class="cg-msg" id="cgMsg">Loading…</div>
+      <div id="cgChart"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ---- Click a symbol -> centered chart container, closable ----
+  (function () {
+    const modal = document.getElementById('chartModal');
+    const title = document.getElementById('modalTitle');
+    const priceEl = document.getElementById('cgPrice');
+    const badgeEl = document.getElementById('cgBadge');
+    const tabs = document.getElementById('cgTabs');
+    const tip = document.getElementById('cgTip');
+    const msg = document.getElementById('cgMsg');
+    const box = document.getElementById('cgChart');
+
+    // range -> [candle interval, candle count]
+    const RANGES = { '1h': ['1m', 60], '4h': ['1m', 240], '12h': ['5m', 144], '24h': ['15m', 96], '7d': ['1h', 168], '30d': ['4h', 180], '90d': ['1d', 90] };
+    const GREEN = '#4bcc00', RED = '#ff3a33';
+    let chart = null, series = null, symbol = '', range = '24h', reqId = 0;
+
+    const fmt = v => (Math.abs(v) >= 1 ? v.toFixed(4) : v.toPrecision(5));
+    const localSec = ms => Math.floor(ms / 1000) - new Date().getTimezoneOffset() * 60; // show local time on the axis
+
+    function build() {
+      chart = LightweightCharts.createChart(box, {
+        autoSize: true,
+        layout: { background: { type: 'solid', color: 'transparent' }, textColor: '#9ca3af', fontFamily: 'Inter, system-ui, sans-serif' },
+        grid: { vertLines: { visible: false }, horzLines: { color: 'rgba(255,255,255,.06)' } },
+        rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.12, bottom: 0.08 } },
+        timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false },
+        crosshair: { mode: 0, vertLine: { color: '#6b7280', labelBackgroundColor: '#2a2d34' }, horzLine: { color: '#6b7280', labelBackgroundColor: '#2a2d34' } },
+        handleScroll: false, handleScale: false
+      });
+      series = chart.addAreaSeries({ lineWidth: 2, priceLineVisible: false, lastValueVisible: false });
+      chart.subscribeCrosshairMove(p => {
+        const d = p.time && p.seriesData ? p.seriesData.get(series) : null;
+        if (!d) { tip.innerHTML = ''; return; }
+        const dt = new Date((p.time + new Date().getTimezoneOffset() * 60) * 1000);
+        tip.innerHTML = '<b>$' + fmt(d.value) + '</b>' + dt.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      });
+    }
+
+    async function load() {
+      const id = ++reqId;
+      const [interval, limit] = RANGES[range];
+      msg.textContent = 'Loading…'; msg.style.display = 'flex';
+      try {
+        const res = await fetch('https://fapi.binance.com/fapi/v1/klines?symbol=' + symbol + '&interval=' + interval + '&limit=' + limit, { cache: 'no-store', signal: AbortSignal.timeout(10000) });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const rows = await res.json();
+        if (id !== reqId || !chart) return;
+        const data = rows.map(k => ({ time: localSec(k[0]), value: Number(k[4]) }));
+        if (!data.length) throw new Error('No data');
+        const first = Number(rows[0][1]), last = data[data.length - 1].value;
+        const pct = (last - first) / first * 100, up = pct >= 0, col = up ? GREEN : RED;
+        series.applyOptions({
+          lineColor: col,
+          topColor: up ? 'rgba(75,204,0,.28)' : 'rgba(255,58,51,.28)',
+          bottomColor: 'rgba(0,0,0,0)',
+          priceFormat: { type: 'price', precision: last >= 1 ? 4 : 6, minMove: last >= 1 ? 0.0001 : 0.000001 }
+        });
+        series.setData(data);
+        chart.timeScale().fitContent();
+        priceEl.textContent = '$' + fmt(last);
+        badgeEl.textContent = (up ? '▲ ' : '▼ ') + Math.abs(pct).toFixed(2) + '%';
+        badgeEl.className = 'cg-badge ' + (up ? 'up' : 'down');
+        msg.style.display = 'none';
+      } catch (e) {
+        if (id !== reqId) return;
+        msg.textContent = 'Unable to load chart data';
+        console.warn(symbol + ' chart failed', e.message);
+      }
+    }
+
+    function openChart(sym) {
+      symbol = sym; range = '24h';
+      title.textContent = sym;
+      priceEl.textContent = '—'; badgeEl.textContent = ''; tip.innerHTML = '';
+      tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.r === range));
+      modal.classList.add('open');
+      modal.setAttribute('aria-hidden', 'false');
+      if (chart) { chart.remove(); chart = null; }
+      build();
+      load();
+    }
+
+    function closeChart() {
+      reqId++;
+      modal.classList.remove('open');
+      modal.setAttribute('aria-hidden', 'true');
+      if (chart) { chart.remove(); chart = null; series = null; }
+    }
+
+    tabs.addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (!b || !chart) return;
+      range = b.dataset.r;
+      tabs.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+      load();
+    });
+
+    document.addEventListener('click', e => {
+      const link = e.target.closest('.sym-link');
+      if (link) openChart(link.dataset.symbol);
+    });
+    document.getElementById('modalClose').addEventListener('click', closeChart);
+    modal.addEventListener('click', e => { if (e.target === modal) closeChart(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && modal.classList.contains('open')) closeChart(); });
+  })();
 </script>
 
 <script>
